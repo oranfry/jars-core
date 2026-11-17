@@ -95,10 +95,10 @@ class Jars implements \OranFry\Jars\Contract\Client
         return array_values($classify); // be forgiving of non-numeric or non-sequential indices
     }
 
-    public static function classify(object $line, object $listen, Report $report): array
+    private static function classify(object $line, array $listen, Report $report): array
     {
-        if (property_exists($listen, 'classify') && $listen->classify) {
-            return static::classifier_value($listen->classify, $line);
+        if (array_key_exists('classify', $listen) && $listen['classify']) {
+            return static::classifier_value($listen['classify'], $line);
         }
 
         if (property_exists($report, 'classify') && $report->classify) {
@@ -801,7 +801,7 @@ class Jars implements \OranFry\Jars\Contract\Client
         foreach ($children as $property => $child) {
             if (is_numeric($property)) {
                 $property = $child;
-                $child = (object) [];
+                $child = [];
             }
 
             if (!isset($childsets[$line->type])) {
@@ -822,38 +822,38 @@ class Jars implements \OranFry\Jars\Contract\Client
 
             $childset = $line_childsets[$property];
 
-            if (property_exists($child, 'filter')) {
-                if (!is_callable($child->filter)) {
+            if (array_key_exists('filter', $child)) {
+                if (!is_callable($child['filter'])) {
                     throw new Exception('Invalid filter');
                 }
 
-                $childset = array_filter($childset, $child->filter);
+                $childset = array_filter($childset, $child['filter']);
             }
 
-            if (property_exists($child, 'children')) {
-                if (!is_array($child->children)) {
+            if (array_key_exists('children', $child)) {
+                if (!is_array($child['children'])) {
                     throw new Exception('Invalid children');
                 }
 
                 foreach ($childset as $childline) {
-                    $this->load_children_r($childline, $child->children, $version, $childsets, $lines_cache);
+                    $this->load_children_r($childline, $child['children'], $version, $childsets, $lines_cache);
                 }
             }
 
-            if (property_exists($child, 'latefilter')) {
-                if (!is_callable($child->latefilter)) {
+            if (array_key_exists('latefilter', $child)) {
+                if (!is_callable($child['latefilter'])) {
                     throw new Exception('Invalid filter');
                 }
 
-                $childset = array_filter($childset, $child->latefilter);
+                $childset = array_filter($childset, $child['latefilter']);
             }
 
-            if (property_exists($child, 'sorter')) {
-                if (!is_callable($child->sorter)) {
+            if (array_key_exists('sorter', $child)) {
+                if (!is_callable($child['sorter'])) {
                     throw new Exception('Invalid sorter');
                 }
 
-                usort($childset, $child->sorter);
+                usort($childset, $child['sorter']);
             }
 
             $line->$property = array_values($childset);
@@ -1229,7 +1229,7 @@ class Jars implements \OranFry\Jars\Contract\Client
                     foreach ($report->listen as $linetype_name => $listen) {
                         if (is_numeric($linetype_name)) {
                             $linetype_name = $listen;
-                            $listen = (object) [];
+                            $listen = [];
                         }
 
                         if (preg_match('/^report:/', $linetype_name)) {
@@ -1254,7 +1254,7 @@ class Jars implements \OranFry\Jars\Contract\Client
 
                             $line = clone $lines_cache[$linetype_name][$id];
 
-                            $this->load_children_r($line, @$listen->children ?? [], $bunny, $childsets, $lines_cache);
+                            $this->load_children_r($line, $listen['children'] ?? [], $bunny, $childsets, $lines_cache);
 
                             try {
                                 $current_groups = static::classify($line, $listen, $report);
@@ -1267,7 +1267,7 @@ class Jars implements \OranFry\Jars\Contract\Client
 
                         if (in_array($change->sign, ['-', '~', '*'])) {
                             $oldline = $this->linetype($linetype_name)->get($this->token, $id, $greyhound);
-                            $this->load_children_r($oldline, @$listen->children ?? [], $greyhound, $childsets);
+                            $this->load_children_r($oldline, $listen['children'] ?? [], $greyhound, $childsets);
                             $past_groups = static::classify($oldline, $listen, $report);
                         }
 
@@ -1341,7 +1341,7 @@ class Jars implements \OranFry\Jars\Contract\Client
                 foreach ($derived_report->listen as $base_report => $listen) {
                     if (is_numeric($base_report)) {
                         $base_report = $listen;
-                        $listen = (object) [];
+                        $listen = [];
                     }
 
                     if (!preg_match('/^report:(.*)/', $base_report, $groups)) {
@@ -1361,8 +1361,8 @@ class Jars implements \OranFry\Jars\Contract\Client
                     }
 
                     try {
-                        if (property_exists($listen, 'classify') && $listen->classify) {
-                            $derived_groupnames = @static::classifier_value($listen->classify, $change_groupname);
+                        if (array_key_exists('classify', $listen) && $listen['classify']) {
+                            $derived_groupnames = @static::classifier_value($listen['classify'], $change_groupname);
                         } elseif (property_exists($derived_report, 'classify') && $derived_report->classify) {
                             $derived_groupnames = @static::classifier_value($derived_report->classify, $change_groupname);
                         } else {
@@ -1468,7 +1468,7 @@ class Jars implements \OranFry\Jars\Contract\Client
             foreach ($report->listen as $linetype_name => $details) {
                 if (is_numeric($linetype_name)) {
                     $linetype_name = $details;
-                    $details = (object) [];
+                    $details = [];
                 }
 
                 if (preg_match('/^report:/', $linetype_name)) {
@@ -1476,7 +1476,7 @@ class Jars implements \OranFry\Jars\Contract\Client
                 }
 
                 $linetypes[$linetype_name] = (object) [
-                    'children' => $this->reports_linetypes_r($details->children ?? [], $linetype_name),
+                    'children' => $this->reports_linetypes_r($details['children'] ?? [], $linetype_name),
                 ];
             }
 
