@@ -6,6 +6,6 @@
     },
     "name": "oranfry/jars-core",
     "require": {
-        "oranfry/jars-contracts": "^13"
+        "oranfry/jars-contracts": "^14"
     }
 }

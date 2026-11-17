@@ -376,7 +376,7 @@ class Jars implements \OranFry\Jars\Contract\Client
         return $return;
     }
 
-    public function get(string $linetype_name, string $id): ?object
+    public function get(string $linetype_name, string $id, array $children = []): ?object
     {
         if (!$this->verify_token($this->token())) {
             throw new BadTokenException;
@@ -389,6 +389,8 @@ class Jars implements \OranFry\Jars\Contract\Client
         if (!$line) {
             return null;
         }
+
+        $this->load_children_r($line, $children, $this->head);
 
         return $line;
     }
@@ -796,8 +798,16 @@ class Jars implements \OranFry\Jars\Contract\Client
         $this->listeners[] = $listener;
     }
 
-    private function load_children_r(object $line, array $children, int $version, array &$childsets, ?array &$lines_cache = null): void
+    private function load_children_r(object $line, array $children, int $version, ?array &$childsets = null, ?array &$lines_cache = null): void
     {
+        if ($childsets === null) {
+            $childsets = [];
+        }
+
+        if ($lines_cache === null) {
+            $lines_cache = [];
+        }
+
         foreach ($children as $property => $child) {
             if (is_numeric($property)) {
                 $property = $child;
