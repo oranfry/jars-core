@@ -31,7 +31,7 @@ class Jars implements \OranFry\Jars\Contract\Client
 
     public function __clone()
     {
-        $this->filesystem = clone $this->filesystem;
+        $this->filesystem = new Filesystem();
     }
 
     public function __construct(Config $config, string $db_home)
@@ -116,7 +116,7 @@ class Jars implements \OranFry\Jars\Contract\Client
         return $this;
     }
 
-    private function commit(string $timestamp, array $commits, array $meta, ?int $base_version): void
+    private function commit(string $timestamp, array $commits, array $meta, ?int $base_version): bool
     {
         foreach ($commits as $id => $commit) {
             if (!count(array_diff(array_keys(get_object_vars($commit)), ['id', 'type']))) {
@@ -125,7 +125,7 @@ class Jars implements \OranFry\Jars\Contract\Client
         }
 
         if (!count($commits)) {
-            return;
+            return false;
         }
 
         $add_meta = array_filter($meta, fn ($change) => substr($change, 0, 1) === '+');
@@ -156,6 +156,10 @@ class Jars implements \OranFry\Jars\Contract\Client
             }
         }
 
+        if (defined('JARS_VERBOSE') && JARS_VERBOSE) {
+            error_log('Creating version [' . ($this->head + 1) . '] [' . $this->versionInfoFile($this->head + 1) . ']');
+        }
+
         $this->filesystem->put($this->versionInfoFile($this->head + 1), (object) [
             'pointer' => $this->pointer + $this->numIssued,
             'meta' => $meta,
@@ -166,6 +170,8 @@ class Jars implements \OranFry\Jars\Contract\Client
             $timestamp . ' ' . json_encode(array_values($commits), JSON_UNESCAPED_SLASHES) . "\n",
             true,
         );
+
+        return true;
     }
 
     public function config()
@@ -416,8 +422,10 @@ class Jars implements \OranFry\Jars\Contract\Client
 
     private function getVersionInfo(int $version): object
     {
-        if (!$info = $this->filesystem->get($this->versionInfoFile($version))) {
-            throw new Exception("No version info for $version");
+        $infoFile = $this->versionInfoFile($version);
+
+        if (!$info = $this->filesystem->get($infoFile)) {
+            throw new Exception("No version info for $version [$infoFile]");
         }
 
         return $info;
@@ -509,6 +517,7 @@ class Jars implements \OranFry\Jars\Contract\Client
         } catch (\Exception $e) {
             if (!$dryrun) {
                 $this->filesystem->blastTmp();
+
                 $this->unlockPrimary($pin);
             }
 
@@ -600,10 +609,20 @@ class Jars implements \OranFry\Jars\Contract\Client
 
         static::debug_pop();
 
-        if ($dryrun) {
+        if (!$dryrun) {
+            static::debug_push('Commit activities');
+
+            if ($hasChanges = $this->commit($timestamp, array_filter($commits), $meta, $base_version)) {
+                $this->head = $this->head + 1;
+            }
+
+            static::debug_pop();
+        }
+
+        if ($dryrun || !$hasChanges) {
             static::debug_push('Dredge');
 
-            $updated = $this->dredge_r($lines, $this->head + 1);
+            $updated = $this->dredge_r($lines, $this->head + ($dryrun ? 1 : 0));
 
             static::debug_pop();
 
@@ -613,12 +632,6 @@ class Jars implements \OranFry\Jars\Contract\Client
             return $updated;
         }
 
-        static::debug_push('Commit activities');
-
-        $this->commit($timestamp, array_filter($commits), $meta, $base_version);
-
-        static::debug_pop();
-
         static::debug_push('Trigger entryimported');
 
         $this->trigger('entryimported');
@@ -627,14 +640,12 @@ class Jars implements \OranFry\Jars\Contract\Client
 
         static::debug_push('Dredge');
 
-        $updated = $this->dredge_r($lines, $this->head + 1);
+        $updated = $this->dredge_r($lines, $this->head);
 
         static::debug_pop();
 
-        $this->head = $this->head + 1;
         $this->pointer = $this->pointer + $this->numIssued;
         $this->numIssued = 0;
-
 
         return $updated;
     }
@@ -1634,6 +1645,11 @@ class Jars implements \OranFry\Jars\Contract\Client
     public function unlockPrimary(string $pin): self
     {
         $this->filesystem->persist();
+
+        if (defined('JARS_VERBOSE') && JARS_VERBOSE) {
+            error_log(__METHOD__ . ': write head [' . $this->head . ']');
+        }
+
         $this->locker->unlockPrimary($pin, $this->head);
 
         return $this;
