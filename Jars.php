@@ -612,9 +612,7 @@ class Jars implements \OranFry\Jars\Contract\Client
         if (!$dryrun) {
             static::debug_push('Commit activities');
 
-            if ($hasChanges = $this->commit($timestamp, array_filter($commits), $meta, $base_version)) {
-                $this->head = $this->head + 1;
-            }
+            $hasChanges = $this->commit($timestamp, array_filter($commits), $meta, $base_version);
 
             static::debug_pop();
         }
@@ -640,10 +638,11 @@ class Jars implements \OranFry\Jars\Contract\Client
 
         static::debug_push('Dredge');
 
-        $updated = $this->dredge_r($lines, $this->head);
+        $updated = $this->dredge_r($lines, $this->head + 1);
 
         static::debug_pop();
 
+        $this->head = $this->head + 1;
         $this->pointer = $this->pointer + $this->numIssued;
         $this->numIssued = 0;
 
